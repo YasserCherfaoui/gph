@@ -30,6 +30,21 @@ pub enum Commands {
     New {
         #[arg(value_name = "TITLE")]
         title: String,
+        /// Optional vault-relative subfolder to create the note in
+        #[arg(long, value_name = "FOLDER")]
+        folder: Option<String>,
+    },
+    /// Rename or move a note within the vault
+    Mv {
+        #[arg(value_name = "OLD")]
+        old: String,
+        #[arg(value_name = "NEW")]
+        new: String,
+    },
+    /// Delete a note from the vault
+    Rm {
+        #[arg(value_name = "NOTE")]
+        note: String,
     },
     /// Create or open today's daily note
     Daily,

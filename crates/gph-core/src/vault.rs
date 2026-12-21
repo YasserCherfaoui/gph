@@ -226,15 +226,27 @@ impl Vault {
         Ok(())
     }
 
-    /// Create a new note from `title` with a clean H1 heading.
+    /// Create a new note from `title` in the vault root with a clean H1 heading.
     /// Returns the vault-relative path. Errors if the target file already exists.
     pub fn create_note(&self, title: &str) -> Result<String> {
+        self.create_note_in("", title)
+    }
+
+    /// Create a new note from `title` inside `folder` (empty string for vault root).
+    /// Returns the vault-relative path. Errors if the target file already exists.
+    pub fn create_note_in(&self, folder: &str, title: &str) -> Result<String> {
         let trimmed = title.trim();
         if trimmed.is_empty() {
             bail!("note title cannot be empty");
         }
         let stem = sanitize_filename(trimmed);
-        let rel_path = format!("{stem}.md");
+        let dir = folder.trim().replace('\\', "/");
+        let dir = dir.trim_matches('/');
+        let rel_path = if dir.is_empty() {
+            format!("{stem}.md")
+        } else {
+            format!("{dir}/{stem}.md")
+        };
         let abs = self.resolve_path(&rel_path)?;
         if abs.exists() {
             bail!("note already exists: {rel_path}");
@@ -242,6 +254,47 @@ impl Vault {
         let content = format!("# {trimmed}\n\n");
         self.write_note(&rel_path, &content)?;
         Ok(rel_path)
+    }
+
+    /// Safely rename or move a note within the vault, preventing overwrites and path escapes.
+    /// Automatically appends `.md` to `new_path` if missing.
+    pub fn rename_note(&self, old_path: &str, new_path: &str) -> Result<String> {
+        let old_abs = self.resolve_path(old_path)?;
+        if !old_abs.is_file() {
+            bail!("note does not exist: {old_path}");
+        }
+        let mut target = new_path.trim().replace('\\', "/");
+        if target.is_empty() {
+            bail!("destination path cannot be empty");
+        }
+        if !target.to_ascii_lowercase().ends_with(".md") {
+            target.push_str(".md");
+        }
+        let new_abs = self.resolve_path(&target)?;
+        if new_abs == old_abs {
+            return Ok(normalize_rel_path(old_abs.strip_prefix(&self.root)?));
+        }
+        if new_abs.exists() {
+            bail!("destination note already exists: {target}");
+        }
+        if let Some(parent) = new_abs.parent() {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create directory {}", parent.display()))?;
+        }
+        fs::rename(&old_abs, &new_abs).with_context(|| {
+            format!("failed to rename {} to {}", old_abs.display(), new_abs.display())
+        })?;
+        Ok(normalize_rel_path(new_abs.strip_prefix(&self.root)?))
+    }
+
+    /// Delete a note inside the vault. Errors if it does not exist.
+    pub fn delete_note(&self, rel_path: &str) -> Result<()> {
+        let abs = self.resolve_path(rel_path)?;
+        if !abs.is_file() {
+            bail!("note does not exist: {rel_path}");
+        }
+        fs::remove_file(&abs).with_context(|| format!("failed to delete {}", abs.display()))?;
+        Ok(())
     }
 
     /// Return the vault-relative path for a daily note on `date`.
@@ -361,5 +414,23 @@ mod tests {
         assert_eq!(path1, path2);
         assert!(created1);
         assert!(!created2);
+    }
+
+    #[test]
+    fn create_in_rename_and_delete_note() {
+        let dir = tempdir().unwrap();
+        let vault = Vault::init(dir.path()).unwrap();
+        let created = vault.create_note_in("projects/app", "Roadmap").unwrap();
+        assert_eq!(created, "projects/app/Roadmap.md");
+
+        let renamed = vault.rename_note(&created, "archive/Old Roadmap").unwrap();
+        assert_eq!(renamed, "archive/Old Roadmap.md");
+        assert!(vault.read_note(&renamed).unwrap().contains("Roadmap"));
+        assert!(vault.resolve_path(&created).unwrap().exists() == false);
+
+        assert!(vault.rename_note(&renamed, "../escape").is_err());
+
+        vault.delete_note(&renamed).unwrap();
+        assert!(!vault.resolve_path(&renamed).unwrap().exists());
     }
 }

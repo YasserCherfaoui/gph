@@ -25,12 +25,33 @@ fn main() -> Result<()> {
             println!("Initialized Graphene vault at {}", vault.root().display());
             Ok(())
         }
-        Some(Commands::New { title }) => {
+        Some(Commands::New { title, folder }) => {
             let vault = open_vault(cli.vault.as_deref())?;
-            let rel_path = vault.create_note(&title)?;
+            let rel_path = match folder.as_deref() {
+                Some(dir) => vault.create_note_in(dir, &title)?,
+                None => vault.create_note(&title)?,
+            };
             let mut index = Index::open_and_sync(&vault)?;
             index.refresh_note(&vault, &rel_path)?;
             println!("{rel_path}");
+            Ok(())
+        }
+        Some(Commands::Mv { old, new }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let mut index = Index::open_and_sync(&vault)?;
+            let src = index.resolve_note_path(&old)?.unwrap_or(old);
+            let moved = vault.rename_note(&src, &new)?;
+            index.sync(&vault)?;
+            println!("{src} -> {moved}");
+            Ok(())
+        }
+        Some(Commands::Rm { note }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let mut index = Index::open_and_sync(&vault)?;
+            let target = index.resolve_note_path(&note)?.unwrap_or(note);
+            vault.delete_note(&target)?;
+            index.sync(&vault)?;
+            println!("Deleted {target}");
             Ok(())
         }
         Some(Commands::Daily) => {
@@ -74,6 +95,9 @@ fn main() -> Result<()> {
             println!("Backlinks ({}):", links.backlinks.len());
             for link in &links.backlinks {
                 println!("  <- {}", link.note_path);
+                if let Some(ctx) = &link.context {
+                    println!("     {ctx}");
+                }
             }
             Ok(())
         }

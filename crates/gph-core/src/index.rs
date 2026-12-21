@@ -39,6 +39,9 @@ pub struct LinkEntry {
     pub note_path: String,
     pub target_raw: String,
     pub target_path: Option<String>,
+    /// Optional line context snippet where the link appears.
+    #[serde(default)]
+    pub context: Option<String>,
 }
 
 /// Outgoing links and incoming backlinks for a given note.
@@ -159,7 +162,8 @@ impl Index {
             CREATE TABLE IF NOT EXISTS links (
                 source_path TEXT NOT NULL REFERENCES notes(path) ON DELETE CASCADE,
                 target_raw TEXT NOT NULL,
-                target_path TEXT
+                target_path TEXT,
+                context TEXT
             );
 
             CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_path);
@@ -167,6 +171,16 @@ impl Index {
             CREATE INDEX IF NOT EXISTS idx_tags_tag ON tags(tag);
             "#,
         )?;
+        // Lightweight migration for existing .gph/index.db created before `context` column.
+        let has_context: bool = {
+            let mut stmt = self.conn.prepare("PRAGMA table_info(links)")?;
+            let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            let found = cols.filter_map(Result::ok).any(|c| c == "context");
+            found
+        };
+        if !has_context {
+            self.conn.execute("ALTER TABLE links ADD COLUMN context TEXT", [])?;
+        }
         Ok(())
     }
 
@@ -252,10 +266,10 @@ impl Index {
             tx.execute("DELETE FROM links WHERE source_path = ?1", params![note.path])?;
             if !parsed.wiki_links.is_empty() {
                 let mut link_stmt = tx.prepare(
-                    "INSERT INTO links(source_path, target_raw, target_path) VALUES (?1, ?2, NULL)",
+                    "INSERT INTO links(source_path, target_raw, target_path, context) VALUES (?1, ?2, NULL, ?3)",
                 )?;
                 for link in &parsed.wiki_links {
-                    link_stmt.execute(params![note.path, link.target])?;
+                    link_stmt.execute(params![note.path, link.target, link.context])?;
                 }
             }
         }
@@ -416,13 +430,14 @@ impl Index {
 
         let outgoing = {
             let mut stmt = self.conn.prepare(
-                "SELECT source_path, target_raw, target_path FROM links WHERE source_path = ?1 ORDER BY target_raw ASC",
+                "SELECT source_path, target_raw, target_path, context FROM links WHERE source_path = ?1 ORDER BY target_raw ASC",
             )?;
             let rows = stmt.query_map(params![note_path], |row| {
                 Ok(LinkEntry {
                     note_path: row.get(0)?,
                     target_raw: row.get(1)?,
                     target_path: row.get(2)?,
+                    context: row.get(3)?,
                 })
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
@@ -430,13 +445,14 @@ impl Index {
 
         let backlinks = {
             let mut stmt = self.conn.prepare(
-                "SELECT source_path, target_raw, target_path FROM links WHERE target_path = ?1 ORDER BY source_path ASC",
+                "SELECT source_path, target_raw, target_path, context FROM links WHERE target_path = ?1 ORDER BY source_path ASC",
             )?;
             let rows = stmt.query_map(params![note_path], |row| {
                 Ok(LinkEntry {
                     note_path: row.get(0)?,
                     target_raw: row.get(1)?,
                     target_path: row.get(2)?,
+                    context: row.get(3)?,
                 })
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?

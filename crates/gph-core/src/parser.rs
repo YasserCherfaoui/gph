@@ -21,6 +21,9 @@ pub struct WikiLink {
     pub heading: Option<String>,
     /// Optional display alias after `|`.
     pub alias: Option<String>,
+    /// Optional single-line surrounding context snippet where this link appeared.
+    #[serde(default)]
+    pub context: Option<String>,
 }
 
 /// Parsed representation of a Markdown note.
@@ -242,46 +245,56 @@ fn unquote(s: &str) -> String {
     }
 }
 
-/// Extract `[[wiki-link]]` tokens from plain text.
+/// Extract `[[wiki-link]]` tokens from plain text, capturing the containing line as context.
 fn extract_wiki_links(text: &str, out: &mut Vec<WikiLink>) {
-    let mut rest = text;
-    while let Some(start) = rest.find("[[") {
-        let after_open = &rest[start + 2..];
-        let Some(end) = after_open.find("]]") else {
-            break;
+    for raw_line in text.split('\n') {
+        let context_line = raw_line.trim();
+        let context = if context_line.is_empty() {
+            None
+        } else {
+            let truncated: String = context_line.chars().take(140).collect();
+            Some(truncated)
         };
-        let inside = &after_open[..end];
-        if !inside.contains('\n') && !inside.trim().is_empty() {
-            let (target_and_heading, alias) = match inside.split_once('|') {
-                Some((left, right)) => {
-                    let a = right.trim();
-                    (left.trim(), if a.is_empty() { None } else { Some(a.to_string()) })
-                }
-                None => (inside.trim(), None),
+        let mut rest = raw_line;
+        while let Some(start) = rest.find("[[") {
+            let after_open = &rest[start + 2..];
+            let Some(end) = after_open.find("]]") else {
+                break;
             };
-            let (target, heading) = match target_and_heading.split_once('#') {
-                Some((t, h)) => {
-                    let h_trim = h.trim();
-                    (
-                        t.trim().to_string(),
-                        if h_trim.is_empty() {
-                            None
-                        } else {
-                            Some(h_trim.to_string())
-                        },
-                    )
+            let inside = &after_open[..end];
+            if !inside.trim().is_empty() {
+                let (target_and_heading, alias) = match inside.split_once('|') {
+                    Some((left, right)) => {
+                        let a = right.trim();
+                        (left.trim(), if a.is_empty() { None } else { Some(a.to_string()) })
+                    }
+                    None => (inside.trim(), None),
+                };
+                let (target, heading) = match target_and_heading.split_once('#') {
+                    Some((t, h)) => {
+                        let h_trim = h.trim();
+                        (
+                            t.trim().to_string(),
+                            if h_trim.is_empty() {
+                                None
+                            } else {
+                                Some(h_trim.to_string())
+                            },
+                        )
+                    }
+                    None => (target_and_heading.to_string(), None),
+                };
+                if !target.is_empty() {
+                    out.push(WikiLink {
+                        target,
+                        heading,
+                        alias,
+                        context: context.clone(),
+                    });
                 }
-                None => (target_and_heading.to_string(), None),
-            };
-            if !target.is_empty() {
-                out.push(WikiLink {
-                    target,
-                    heading,
-                    alias,
-                });
             }
+            rest = &after_open[end + 2..];
         }
-        rest = &after_open[end + 2..];
     }
 }
 
