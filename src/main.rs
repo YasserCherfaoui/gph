@@ -25,12 +25,20 @@ fn main() -> Result<()> {
             println!("Initialized Graphene vault at {}", vault.root().display());
             Ok(())
         }
-        Some(Commands::New { title, folder }) => {
+        Some(Commands::New {
+            title,
+            folder,
+            template,
+        }) => {
             let vault = open_vault(cli.vault.as_deref())?;
             let rel_path = match folder.as_deref() {
                 Some(dir) => vault.create_note_in(dir, &title)?,
                 None => vault.create_note(&title)?,
             };
+            if let Some(tpl) = template.as_deref() {
+                let rendered = gph_core::load_and_render_template(&vault, tpl, &title)?;
+                vault.write_note(&rel_path, &rendered)?;
+            }
             let mut index = Index::open_and_sync(&vault)?;
             index.refresh_note(&vault, &rel_path)?;
             println!("{rel_path}");

@@ -10,6 +10,7 @@ pub mod highlight;
 pub mod index;
 pub mod outline;
 pub mod parser;
+pub mod templates;
 pub mod theme;
 pub mod vault;
 
@@ -18,6 +19,11 @@ pub use config::VaultConfig;
 pub use highlight::{highlight_code, HighlightSpan};
 pub use outline::{
     build_tag_tree, extract_headings, rewrite_tag_in_markdown, HeadingItem, TagTreeNode,
+};
+pub use templates::{
+    list_templates, load_and_render_template, parse_frontmatter_properties,
+    remove_frontmatter_property, render_template, set_frontmatter_property, FrontmatterProperty,
+    TemplateInfo,
 };
 pub use theme::{parse_hex_color, ThemeConfig, ThemeMode, ThemePalette, ThemeTypography};
 pub use index::{

@@ -433,7 +433,12 @@ impl Vault {
             return Ok((rel_path, false));
         }
         let heading = target_date.format(&self.config.daily_format).to_string();
-        let content = format!("# {heading}\n\n");
+        let content = self
+            .config
+            .daily_template
+            .as_deref()
+            .and_then(|tpl| crate::templates::load_and_render_template(self, tpl, &heading).ok())
+            .unwrap_or_else(|| format!("# {heading}\n\n"));
         self.write_note(&rel_path, &content)?;
         Ok((rel_path, true))
     }

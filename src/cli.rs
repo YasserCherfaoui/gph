@@ -33,6 +33,9 @@ pub enum Commands {
         /// Optional vault-relative subfolder to create the note in
         #[arg(long, value_name = "FOLDER")]
         folder: Option<String>,
+        /// Optional template name or path from templates/ to render
+        #[arg(long, value_name = "TEMPLATE")]
+        template: Option<String>,
     },
     /// Rename or move a note within the vault (automatically refactors [[wiki-links]])
     Mv {

@@ -14,6 +14,10 @@ pub struct VaultConfig {
     pub daily_dir: String,
     /// `chrono` date format string for daily note filenames (without `.md`).
     pub daily_format: String,
+    /// Vault-relative directory containing reusable Markdown templates.
+    pub templates_dir: String,
+    /// Optional template path or stem applied when creating new daily notes.
+    pub daily_template: Option<String>,
     /// Directory names ignored when scanning the vault.
     pub ignored_dirs: Vec<String>,
 }
@@ -23,6 +27,8 @@ impl Default for VaultConfig {
         Self {
             daily_dir: "daily".to_string(),
             daily_format: "%Y-%m-%d".to_string(),
+            templates_dir: "templates".to_string(),
+            daily_template: None,
             ignored_dirs: vec![
                 ".git".to_string(),
                 ".gph".to_string(),
