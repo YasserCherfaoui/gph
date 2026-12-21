@@ -1,0 +1,120 @@
+mod cli;
+mod tui;
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use clap::Parser;
+use gph_core::{Index, Vault};
+
+use crate::cli::{Cli, Commands};
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+
+    match cli.command {
+        None => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            tui::run(vault, index)
+        }
+        Some(Commands::Init { path }) => {
+            let target = path.unwrap_or_else(|| PathBuf::from("."));
+            let vault = Vault::init(&target)?;
+            let _ = Index::open_and_sync(&vault)?;
+            println!("Initialized Graphene vault at {}", vault.root().display());
+            Ok(())
+        }
+        Some(Commands::New { title }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let rel_path = vault.create_note(&title)?;
+            let mut index = Index::open_and_sync(&vault)?;
+            index.refresh_note(&vault, &rel_path)?;
+            println!("{rel_path}");
+            Ok(())
+        }
+        Some(Commands::Daily) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let (rel_path, _created) = vault.ensure_daily_note(None)?;
+            let mut index = Index::open_and_sync(&vault)?;
+            index.refresh_note(&vault, &rel_path)?;
+            println!("{rel_path}");
+            Ok(())
+        }
+        Some(Commands::Search { query, limit }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            let hits = index.search(&query, limit)?;
+            if hits.is_empty() {
+                println!("No matches found for \"{query}\".");
+            } else {
+                for hit in hits {
+                    println!("{} — {}", hit.path, hit.title);
+                    if !hit.snippet.trim().is_empty() {
+                        println!("  {}", hit.snippet.replace('\n', " "));
+                    }
+                }
+            }
+            Ok(())
+        }
+        Some(Commands::Links { note }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            let Some(links) = index.get_links(&note)? else {
+                anyhow::bail!("note not found in vault: {note}");
+            };
+            println!("Note: {}", links.note_path);
+            println!("Outgoing ({}):", links.outgoing.len());
+            for link in &links.outgoing {
+                match &link.target_path {
+                    Some(resolved) => println!("  -> [[{}]] ({})", link.target_raw, resolved),
+                    None => println!("  -> [[{}]] (unresolved)", link.target_raw),
+                }
+            }
+            println!("Backlinks ({}):", links.backlinks.len());
+            for link in &links.backlinks {
+                println!("  <- {}", link.note_path);
+            }
+            Ok(())
+        }
+        Some(Commands::Tags) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            let tags = index.list_tags()?;
+            if tags.is_empty() {
+                println!("No tags found.");
+            } else {
+                for t in tags {
+                    println!("#{} ({})", t.tag, t.count);
+                }
+            }
+            Ok(())
+        }
+        Some(Commands::Export { json }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            let export = index.export_vault(&vault)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&export)?);
+            } else {
+                println!("Vault: {}", export.vault_root);
+                println!("Notes: {}", export.note_count);
+                println!("Tags:  {}", export.tags.len());
+                println!("Links: {}", export.links.len());
+                println!("Pass --json for full structured output.");
+            }
+            Ok(())
+        }
+        Some(Commands::Completions { shell }) => {
+            cli::print_completions(shell);
+            Ok(())
+        }
+    }
+}
+
+fn open_vault(explicit: Option<&Path>) -> Result<Vault> {
+    match explicit {
+        Some(path) => Vault::open(path),
+        None => Vault::discover("."),
+    }
+}
