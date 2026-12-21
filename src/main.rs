@@ -134,6 +134,26 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        Some(Commands::Tag { action }) => match action {
+            cli::TagAction::Rename { old, new, dry_run } => {
+                let vault = open_vault(cli.vault.as_deref())?;
+                let mut index = Index::open_and_sync(&vault)?;
+                let report = vault.rename_tag(&old, &new, dry_run)?;
+                if !dry_run {
+                    index.sync(&vault)?;
+                }
+                let prefix = if dry_run { "[dry-run] " } else { "" };
+                println!(
+                    "{prefix}Renamed #{old} -> #{new}: {} occurrence(s) across {} file(s).",
+                    report.total_replacements,
+                    report.files.len()
+                );
+                for f in report.files {
+                    println!("  {} ({})", f.path, f.replacements);
+                }
+                Ok(())
+            }
+        },
         Some(Commands::Tags) => {
             let vault = open_vault(cli.vault.as_deref())?;
             let index = Index::open_and_sync(&vault)?;

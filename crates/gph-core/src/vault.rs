@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
 use crate::config::{VaultConfig, CONFIG_FILE};
+use crate::outline::rewrite_tag_in_markdown;
 use crate::parser::rewrite_wiki_links;
 
 pub const GPH_DIR: &str = ".gph";
@@ -362,6 +363,40 @@ impl Vault {
         Ok(RefactorReport {
             old_path: old_path.replace('\\', "/"),
             new_path: new_path.replace('\\', "/"),
+            total_replacements,
+            files,
+        })
+    }
+
+    /// Rename inline `#old_tag` (and nested `#old_tag/...` children) across all vault notes.
+    pub fn rename_tag(
+        &self,
+        old_tag: &str,
+        new_tag: &str,
+        dry_run: bool,
+    ) -> Result<RefactorReport> {
+        let notes = self.scan_notes()?;
+        let mut files = Vec::new();
+        let mut total_replacements = 0usize;
+
+        for note in notes {
+            let raw = self.read_note(&note.path)?;
+            let (updated, count) = rewrite_tag_in_markdown(&raw, old_tag, new_tag);
+            if count > 0 {
+                if !dry_run {
+                    self.write_note(&note.path, &updated)?;
+                }
+                total_replacements += count;
+                files.push(RefactorFileChange {
+                    path: note.path,
+                    replacements: count,
+                });
+            }
+        }
+
+        Ok(RefactorReport {
+            old_path: old_tag.to_string(),
+            new_path: new_tag.to_string(),
             total_replacements,
             files,
         })

@@ -70,6 +70,11 @@ pub enum Commands {
     },
     /// List all tags across the vault with note counts
     Tags,
+    /// Manage tags (e.g. bulk rename across the vault)
+    Tag {
+        #[command(subcommand)]
+        action: TagAction,
+    },
     /// Export vault index metadata
     Export {
         /// Emit full JSON output
@@ -85,6 +90,20 @@ pub enum Commands {
     Completions {
         #[arg(value_enum)]
         shell: Shell,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TagAction {
+    /// Rename a tag (and nested child tags) across the vault
+    Rename {
+        #[arg(value_name = "OLD")]
+        old: String,
+        #[arg(value_name = "NEW")]
+        new: String,
+        /// Preview which files and occurrences would be updated without modifying disk
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 

@@ -4,15 +4,21 @@
 //! daily notes, and SQLite FTS5 indexing live here so `gph` (CLI/TUI),
 //! `gph-gui` (Tauri v2), and `gph-gpui` (GPUI) share a single source of truth.
 
+pub mod bookmarks;
 pub mod config;
 pub mod highlight;
 pub mod index;
+pub mod outline;
 pub mod parser;
 pub mod theme;
 pub mod vault;
 
+pub use bookmarks::{Bookmarks, BOOKMARKS_FILE};
 pub use config::VaultConfig;
 pub use highlight::{highlight_code, HighlightSpan};
+pub use outline::{
+    build_tag_tree, extract_headings, rewrite_tag_in_markdown, HeadingItem, TagTreeNode,
+};
 pub use theme::{parse_hex_color, ThemeConfig, ThemeMode, ThemePalette, ThemeTypography};
 pub use index::{
     ExportedLink, ExportedNote, Index, LinkEntry, MentionHit, NoteLinks, SearchHit, TagCount,
