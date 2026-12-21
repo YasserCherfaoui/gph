@@ -14,6 +14,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -565,13 +566,25 @@ fn draw_ui(f: &mut Frame, app: &mut App) {
         .iter()
         .enumerate()
         .map(|(row_idx, line)| {
-            if app.mode == Mode::Edit && row_idx == app.cursor_row {
+            if app.mode == Mode::Edit {
+                let is_active = row_idx == app.cursor_row;
+                let gutter_style = if is_active {
+                    Style::default().fg(Color::Yellow)
+                } else {
+                    Style::default().fg(Color::DarkGray)
+                };
+                let text_style = if is_active {
+                    Style::default()
+                } else if line.starts_with('#') {
+                    Style::default()
+                        .fg(Color::Cyan)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
                 Line::from(vec![
-                    Span::styled(
-                        format!("{:>3} │ ", row_idx + 1),
-                        Style::default().fg(Color::Yellow),
-                    ),
-                    Span::raw(line.as_str()),
+                    Span::styled(format!("{:>3} │ ", row_idx + 1), gutter_style),
+                    Span::styled(line.as_str(), text_style),
                 ])
             } else {
                 let style = if line.starts_with('#') {
@@ -586,15 +599,53 @@ fn draw_ui(f: &mut Frame, app: &mut App) {
         })
         .collect();
 
-    let editor = Paragraph::new(editor_lines)
+    // Compute exact scroll offsets and display-width cursor position in Edit mode.
+    let inner_height = right_rows[0].height.saturating_sub(2);
+    let inner_width = right_rows[0].width.saturating_sub(2);
+    let gutter_width: u16 = 6; // "{:>3} │ "
+    let mut scroll_x: u16 = 0;
+
+    let (cursor_x, cursor_y) = if app.mode == Mode::Edit && inner_height > 0 {
+        // Auto-scroll vertically so cursor_row stays visible.
+        if (app.cursor_row as u16) < app.scroll_y {
+            app.scroll_y = app.cursor_row as u16;
+        } else if (app.cursor_row as u16) >= app.scroll_y.saturating_add(inner_height) {
+            app.scroll_y = (app.cursor_row as u16).saturating_sub(inner_height - 1);
+        }
+        let line = app
+            .editor_lines
+            .get(app.cursor_row)
+            .map(String::as_str)
+            .unwrap_or("");
+        let byte_idx = char_to_byte_idx(line, app.cursor_col);
+        let col_display_width = UnicodeWidthStr::width(&line[..byte_idx]) as u16;
+        let text_area_width = inner_width.saturating_sub(gutter_width);
+        if text_area_width > 0 && col_display_width >= text_area_width {
+            scroll_x = col_display_width.saturating_sub(text_area_width.saturating_sub(1));
+        }
+        let x = right_rows[0]
+            .x
+            .saturating_add(1)
+            .saturating_add(gutter_width)
+            .saturating_add(col_display_width.saturating_sub(scroll_x));
+        let y = right_rows[0]
+            .y
+            .saturating_add(1)
+            .saturating_add((app.cursor_row as u16).saturating_sub(app.scroll_y));
+        (Some(x), Some(y))
+    } else {
+        (None, None)
+    };
+
+    let mut editor = Paragraph::new(editor_lines)
         .block(Block::default().borders(Borders::ALL).title(note_title))
-        .wrap(Wrap { trim: false })
-        .scroll((app.scroll_y, 0));
+        .scroll((app.scroll_y, scroll_x));
+    if app.mode != Mode::Edit {
+        editor = editor.wrap(Wrap { trim: false });
+    }
     f.render_widget(editor, right_rows[0]);
 
-    if app.mode == Mode::Edit {
-        let x = right_rows[0].x + 1 + 6 + app.cursor_col as u16;
-        let y = right_rows[0].y + 1 + (app.cursor_row as u16).saturating_sub(app.scroll_y);
+    if let (Some(x), Some(y)) = (cursor_x, cursor_y) {
         if x < right_rows[0].x + right_rows[0].width.saturating_sub(1)
             && y < right_rows[0].y + right_rows[0].height.saturating_sub(1)
         {
