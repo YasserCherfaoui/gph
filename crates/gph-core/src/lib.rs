@@ -5,11 +5,13 @@
 //! `gph-gui` (Tauri v2), and `gph-gpui` (GPUI) share a single source of truth.
 
 pub mod config;
+pub mod highlight;
 pub mod index;
 pub mod parser;
 pub mod vault;
 
 pub use config::VaultConfig;
+pub use highlight::{highlight_code, HighlightSpan};
 pub use index::{
     ExportedLink, ExportedNote, Index, LinkEntry, NoteLinks, SearchHit, TagCount, VaultExport,
 };

@@ -561,6 +561,7 @@ fn draw_ui(f: &mut Frame, app: &mut App) {
         .map(|p| format!(" {p}{dirty_mark}{mode_badge} "))
         .unwrap_or_else(|| " No Note Selected ".to_string());
 
+    let mut active_fence_lang: Option<String> = None;
     let editor_lines: Vec<Line> = app
         .editor_lines
         .iter()
@@ -587,6 +588,58 @@ fn draw_ui(f: &mut Frame, app: &mut App) {
                     Span::styled(line.as_str(), text_style),
                 ])
             } else {
+                let trimmed = line.trim_start();
+                if let Some(rest) = trimmed.strip_prefix("```") {
+                    if active_fence_lang.is_some() {
+                        active_fence_lang = None;
+                        return Line::from(Span::styled(
+                            line.as_str(),
+                            Style::default().fg(Color::DarkGray),
+                        ));
+                    } else {
+                        let lang = rest.trim().to_ascii_lowercase();
+                        active_fence_lang = Some(lang.clone());
+                        let label = if lang == "mermaid" {
+                            "── mermaid diagram ──".to_string()
+                        } else if lang.is_empty() {
+                            line.clone()
+                        } else {
+                            format!("── {lang} ──")
+                        };
+                        return Line::from(Span::styled(
+                            label,
+                            Style::default()
+                                .fg(Color::Magenta)
+                                .add_modifier(Modifier::BOLD),
+                        ));
+                    }
+                }
+                if let Some(ref lang) = active_fence_lang {
+                    if lang == "mermaid" {
+                        let color = if line.contains("-->") || line.contains("->") {
+                            Color::Cyan
+                        } else {
+                            Color::White
+                        };
+                        return Line::from(vec![
+                            Span::styled("│ ", Style::default().fg(Color::DarkGray)),
+                            Span::styled(line.as_str(), Style::default().fg(color)),
+                        ]);
+                    }
+                    let highlighted = gph_core::highlight_code(lang, line, true);
+                    if let Some(spans) = highlighted.into_iter().next() {
+                        let styled: Vec<Span> = spans
+                            .into_iter()
+                            .map(|s| {
+                                let r = ((s.rgb >> 16) & 0xff) as u8;
+                                let g = ((s.rgb >> 8) & 0xff) as u8;
+                                let b = (s.rgb & 0xff) as u8;
+                                Span::styled(s.text, Style::default().fg(Color::Rgb(r, g, b)))
+                            })
+                            .collect();
+                        return Line::from(styled);
+                    }
+                }
                 let style = if line.starts_with('#') {
                     Style::default()
                         .fg(Color::Cyan)
