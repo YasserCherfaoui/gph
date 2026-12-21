@@ -15,7 +15,10 @@ pub use config::VaultConfig;
 pub use highlight::{highlight_code, HighlightSpan};
 pub use theme::{parse_hex_color, ThemeConfig, ThemeMode, ThemePalette, ThemeTypography};
 pub use index::{
-    ExportedLink, ExportedNote, Index, LinkEntry, NoteLinks, SearchHit, TagCount, VaultExport,
+    ExportedLink, ExportedNote, Index, LinkEntry, MentionHit, NoteLinks, SearchHit, TagCount,
+    VaultExport,
 };
-pub use parser::{parse_note, Frontmatter, ParsedNote, WikiLink};
-pub use vault::{sanitize_filename, NoteFile, Vault, GPH_DIR};
+pub use parser::{
+    linkify_mention, parse_note, rewrite_wiki_links, Frontmatter, ParsedNote, WikiLink,
+};
+pub use vault::{sanitize_filename, NoteFile, RefactorFileChange, RefactorReport, Vault, GPH_DIR};

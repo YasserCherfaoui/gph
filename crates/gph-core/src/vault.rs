@@ -8,8 +8,25 @@ use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
 use crate::config::{VaultConfig, CONFIG_FILE};
+use crate::parser::rewrite_wiki_links;
 
 pub const GPH_DIR: &str = ".gph";
+
+/// Per-file summary of rewritten `[[wiki-links]]`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RefactorFileChange {
+    pub path: String,
+    pub replacements: usize,
+}
+
+/// Summary report returned by `Vault::refactor_links` and `Vault::rename_note_with_links`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RefactorReport {
+    pub old_path: String,
+    pub new_path: String,
+    pub total_replacements: usize,
+    pub files: Vec<RefactorFileChange>,
+}
 
 /// Basic filesystem metadata for a Markdown note in a vault.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -285,6 +302,69 @@ impl Vault {
             format!("failed to rename {} to {}", old_abs.display(), new_abs.display())
         })?;
         Ok(normalize_rel_path(new_abs.strip_prefix(&self.root)?))
+    }
+
+    /// Rename/move a note and automatically rewrite matching `[[wiki-links]]` across the vault.
+    /// When `dry_run` is `true`, no files are renamed or modified — only the planned report is returned.
+    pub fn rename_note_with_links(
+        &self,
+        old_path: &str,
+        new_path: &str,
+        dry_run: bool,
+    ) -> Result<(String, RefactorReport)> {
+        let mut target = new_path.trim().replace('\\', "/");
+        if target.is_empty() {
+            bail!("destination path cannot be empty");
+        }
+        if !target.to_ascii_lowercase().ends_with(".md") {
+            target.push_str(".md");
+        }
+        let final_path = if dry_run {
+            let old_abs = self.resolve_path(old_path)?;
+            if !old_abs.is_file() {
+                bail!("note does not exist: {old_path}");
+            }
+            let _ = self.resolve_path(&target)?;
+            target
+        } else {
+            self.rename_note(old_path, &target)?
+        };
+        let report = self.refactor_links(old_path, &final_path, dry_run)?;
+        Ok((final_path, report))
+    }
+
+    /// Rewrite matching `[[wiki-links]]` from `old_path` to `new_path` across all vault notes.
+    pub fn refactor_links(
+        &self,
+        old_path: &str,
+        new_path: &str,
+        dry_run: bool,
+    ) -> Result<RefactorReport> {
+        let notes = self.scan_notes()?;
+        let mut files = Vec::new();
+        let mut total_replacements = 0usize;
+
+        for note in notes {
+            let raw = self.read_note(&note.path)?;
+            let (updated, count) = rewrite_wiki_links(&raw, old_path, new_path);
+            if count > 0 {
+                if !dry_run {
+                    self.write_note(&note.path, &updated)?;
+                }
+                total_replacements += count;
+                files.push(RefactorFileChange {
+                    path: note.path,
+                    replacements: count,
+                });
+            }
+        }
+
+        Ok(RefactorReport {
+            old_path: old_path.replace('\\', "/"),
+            new_path: new_path.replace('\\', "/"),
+            total_replacements,
+            files,
+        })
     }
 
     /// Delete a note inside the vault. Errors if it does not exist.

@@ -6,8 +6,18 @@ use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
-use crate::parser::parse_note;
+use crate::parser::{find_unlinked_term, parse_note};
 use crate::vault::Vault;
+
+/// Plain-text mention of a note's title or stem that is not yet wrapped in `[[...]]`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MentionHit {
+    pub note_path: String,
+    pub title: String,
+    pub line_number: usize,
+    pub matched_text: String,
+    pub snippet: String,
+}
 
 /// Ranked FTS5 search hit.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -420,6 +430,95 @@ impl Index {
             }
         }
         Ok(stem_match.or(title_match))
+    }
+
+    /// Scan other notes in the vault for plain-text mentions of `note_path`'s title or stem
+    /// that are not already inside `[[wiki-links]]`, frontmatter, or code blocks.
+    pub fn unlinked_mentions(&self, vault: &Vault, note_path: &str) -> Result<Vec<MentionHit>> {
+        let title: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT title FROM notes WHERE path = ?1",
+                params![note_path],
+                |r| r.get(0),
+            )
+            .ok();
+        let stem = Path::new(note_path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+
+        let mut terms: Vec<String> = Vec::new();
+        if let Some(t) = title {
+            let trimmed = t.trim().to_string();
+            if trimmed.chars().count() >= 3 {
+                terms.push(trimmed);
+            }
+        }
+        if stem.chars().count() >= 3 && !terms.iter().any(|t| t.eq_ignore_ascii_case(&stem)) {
+            terms.push(stem);
+        }
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let all_notes: Vec<(String, String)> = {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT path, title FROM notes WHERE path != ?1 ORDER BY path ASC")?;
+            let rows = stmt.query_map(params![note_path], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.filter_map(Result::ok).collect()
+        };
+
+        let mut hits = Vec::new();
+        for (other_path, other_title) in all_notes {
+            let Ok(raw) = vault.read_note(&other_path) else {
+                continue;
+            };
+            let mut fence: Option<char> = None;
+            let mut in_fm = raw.starts_with("---\n") || raw.starts_with("---\r\n");
+
+            for (idx, line) in raw.lines().enumerate() {
+                let trimmed = line.trim();
+                if in_fm {
+                    if idx > 0 && (trimmed == "---" || trimmed == "...") {
+                        in_fm = false;
+                    }
+                    continue;
+                }
+                if let Some(fc) = fence {
+                    if trimmed.starts_with(&fc.to_string().repeat(3)) {
+                        fence = None;
+                    }
+                    continue;
+                }
+                if trimmed.starts_with("```") {
+                    fence = Some('`');
+                    continue;
+                }
+                if trimmed.starts_with("~~~") {
+                    fence = Some('~');
+                    continue;
+                }
+                for term in &terms {
+                    if let Some(pos) = find_unlinked_term(line, term) {
+                        let matched = line[pos..pos + term.len()].to_string();
+                        let snippet: String = trimmed.chars().take(120).collect();
+                        hits.push(MentionHit {
+                            note_path: other_path.clone(),
+                            title: other_title.clone(),
+                            line_number: idx + 1,
+                            matched_text: matched,
+                            snippet,
+                        });
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(hits)
     }
 
     /// Fetch outgoing links and incoming backlinks for a note identifier.

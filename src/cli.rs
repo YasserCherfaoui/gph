@@ -34,12 +34,15 @@ pub enum Commands {
         #[arg(long, value_name = "FOLDER")]
         folder: Option<String>,
     },
-    /// Rename or move a note within the vault
+    /// Rename or move a note within the vault (automatically refactors [[wiki-links]])
     Mv {
         #[arg(value_name = "OLD")]
         old: String,
         #[arg(value_name = "NEW")]
         new: String,
+        /// Preview which files and links would be updated without modifying disk
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Delete a note from the vault
     Rm {
@@ -57,6 +60,11 @@ pub enum Commands {
     },
     /// Show outgoing links and incoming backlinks for a note
     Links {
+        #[arg(value_name = "NOTE")]
+        note: String,
+    },
+    /// List unlinked plain-text mentions of a note across the vault
+    Mentions {
         #[arg(value_name = "NOTE")]
         note: String,
     },

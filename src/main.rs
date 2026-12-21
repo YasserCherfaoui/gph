@@ -36,13 +36,29 @@ fn main() -> Result<()> {
             println!("{rel_path}");
             Ok(())
         }
-        Some(Commands::Mv { old, new }) => {
+        Some(Commands::Mv { old, new, dry_run }) => {
             let vault = open_vault(cli.vault.as_deref())?;
             let mut index = Index::open_and_sync(&vault)?;
             let src = index.resolve_note_path(&old)?.unwrap_or(old);
-            let moved = vault.rename_note(&src, &new)?;
-            index.sync(&vault)?;
-            println!("{src} -> {moved}");
+            let (moved, report) = vault.rename_note_with_links(&src, &new, dry_run)?;
+            if !dry_run {
+                index.sync(&vault)?;
+            }
+            if dry_run {
+                println!("[dry-run] {src} -> {moved}");
+            } else {
+                println!("{src} -> {moved}");
+            }
+            if report.total_replacements > 0 {
+                println!(
+                    "Refactored {} link(s) across {} file(s):",
+                    report.total_replacements,
+                    report.files.len()
+                );
+                for f in report.files {
+                    println!("  {} ({})", f.path, f.replacements);
+                }
+            }
             Ok(())
         }
         Some(Commands::Rm { note }) => {
@@ -97,6 +113,23 @@ fn main() -> Result<()> {
                 println!("  <- {}", link.note_path);
                 if let Some(ctx) = &link.context {
                     println!("     {ctx}");
+                }
+            }
+            Ok(())
+        }
+        Some(Commands::Mentions { note }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            let Some(note_path) = index.resolve_note_path(&note)? else {
+                anyhow::bail!("note not found: {note}");
+            };
+            let hits = index.unlinked_mentions(&vault, &note_path)?;
+            if hits.is_empty() {
+                println!("No unlinked mentions found for {note_path}.");
+            } else {
+                println!("Unlinked mentions for {note_path} ({}):", hits.len());
+                for h in hits {
+                    println!("  {}:{}  {}", h.note_path, h.line_number, h.snippet);
                 }
             }
             Ok(())
