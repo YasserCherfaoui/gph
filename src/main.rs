@@ -175,18 +175,23 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Some(Commands::Export { json }) => {
+        Some(Commands::Export { json, graph }) => {
             let vault = open_vault(cli.vault.as_deref())?;
             let index = Index::open_and_sync(&vault)?;
-            let export = index.export_vault(&vault)?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&export)?);
+            if graph {
+                let snap = index.graph_snapshot(None, 2, true)?;
+                println!("{}", serde_json::to_string_pretty(&snap)?);
             } else {
-                println!("Vault: {}", export.vault_root);
-                println!("Notes: {}", export.note_count);
-                println!("Tags:  {}", export.tags.len());
-                println!("Links: {}", export.links.len());
-                println!("Pass --json for full structured output.");
+                let export = index.export_vault(&vault)?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&export)?);
+                } else {
+                    println!("Vault: {}", export.vault_root);
+                    println!("Notes: {}", export.note_count);
+                    println!("Tags:  {}", export.tags.len());
+                    println!("Links: {}", export.links.len());
+                    println!("Pass --json for full structured output.");
+                }
             }
             Ok(())
         }

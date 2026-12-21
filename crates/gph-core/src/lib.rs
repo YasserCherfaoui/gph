@@ -7,6 +7,7 @@
 pub mod bookmarks;
 pub mod config;
 pub mod embeds;
+pub mod graph;
 pub mod highlight;
 pub mod index;
 pub mod outline;
@@ -20,6 +21,7 @@ pub use config::VaultConfig;
 pub use embeds::{
     classify_embed, parse_embeds, resolve_embed_path, resolve_transclusion, EmbedKind, EmbedRef,
 };
+pub use graph::{render_graph_svg, GraphEdge, GraphNode, GraphSnapshot};
 pub use highlight::{highlight_code, HighlightSpan};
 pub use outline::{
     build_tag_tree, extract_headings, rewrite_tag_in_markdown, HeadingItem, TagTreeNode,

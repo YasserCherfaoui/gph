@@ -83,6 +83,9 @@ pub enum Commands {
         /// Emit full JSON output
         #[arg(long)]
         json: bool,
+        /// Export force-directed graph snapshot (nodes + edges + positions) as JSON
+        #[arg(long)]
+        graph: bool,
     },
     /// Inspect or configure the vault theme (.gph/theme.toml / theme.json)
     Theme {
