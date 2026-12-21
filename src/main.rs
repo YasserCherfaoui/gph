@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::Parser;
-use gph_core::{Index, Vault};
+use gph_core::{Index, ThemeConfig, Vault};
 
-use crate::cli::{Cli, Commands};
+use crate::cli::{Cli, Commands, ThemeAction};
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -126,6 +126,37 @@ fn main() -> Result<()> {
                 println!("Tags:  {}", export.tags.len());
                 println!("Links: {}", export.links.len());
                 println!("Pass --json for full structured output.");
+            }
+            Ok(())
+        }
+        Some(Commands::Theme { action }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            match action {
+                ThemeAction::Show { json } => {
+                    let theme = ThemeConfig::load_for_vault(vault.root());
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&theme)?);
+                    } else {
+                        println!("Theme: {} ({:?})", theme.name, theme.mode);
+                        println!("Accent: {}", theme.active_palette().accent);
+                        println!("Background: {}", theme.active_palette().bg);
+                        println!("Font size: {}", theme.typography.font_size);
+                        println!("Presets: {}", ThemeConfig::preset_names().join(", "));
+                    }
+                }
+                ThemeAction::Init { json } => {
+                    let filename = if json { "theme.json" } else { "theme.toml" };
+                    let target = vault.meta_dir().join(filename);
+                    let theme = ThemeConfig::default();
+                    theme.save_to(&target)?;
+                    println!("Wrote {}", target.display());
+                }
+                ThemeAction::SetPreset { preset } => {
+                    let theme = ThemeConfig::from_preset(&preset)?;
+                    let target = ThemeConfig::vault_theme_path(vault.root());
+                    theme.save_to(&target)?;
+                    println!("Applied preset '{}' to {}", theme.name, target.display());
+                }
             }
             Ok(())
         }

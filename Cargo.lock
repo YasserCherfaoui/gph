@@ -489,6 +489,7 @@ dependencies = [
  "pulldown-cmark",
  "rusqlite",
  "serde",
+ "serde_json",
  "syntect",
  "tempfile",
  "toml",

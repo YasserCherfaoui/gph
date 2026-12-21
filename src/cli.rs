@@ -68,10 +68,36 @@ pub enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Inspect or configure the vault theme (.gph/theme.toml / theme.json)
+    Theme {
+        #[command(subcommand)]
+        action: ThemeAction,
+    },
     /// Generate shell completion scripts
     Completions {
         #[arg(value_enum)]
         shell: Shell,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ThemeAction {
+    /// Show active theme settings
+    Show {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write default theme.toml into the vault's .gph/ directory
+    Init {
+        /// Write theme.json instead of theme.toml
+        #[arg(long)]
+        json: bool,
+    },
+    /// Apply a built-in preset (obsidian, paper, nord, catppuccin)
+    SetPreset {
+        #[arg(value_name = "PRESET")]
+        preset: String,
     },
 }
 
