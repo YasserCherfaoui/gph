@@ -134,7 +134,7 @@ impl ThemePalette {
     }
 }
 
-/// Shared typography configuration stored inside `theme.toml` / `theme.json`.
+/// Shared typography & geometry configuration stored inside `theme.toml` / `theme.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct ThemeTypography {
@@ -142,6 +142,7 @@ pub struct ThemeTypography {
     pub font_mono: String,
     pub font_size: f32,
     pub line_height: f32,
+    pub border_radius: f32,
 }
 
 impl Default for ThemeTypography {
@@ -151,6 +152,7 @@ impl Default for ThemeTypography {
             font_mono: "Menlo, ui-monospace, \"SF Mono\", \"JetBrains Mono\", monospace".into(),
             font_size: 14.0,
             line_height: 1.7,
+            border_radius: 8.0,
         }
     }
 }
@@ -282,6 +284,80 @@ impl ThemeConfig {
     pub fn vault_theme_path(vault_root: &Path) -> PathBuf {
         vault_root.join(".gph").join(THEME_TOML_FILE)
     }
+
+    /// Directory containing user-created custom presets (`<vault>/.gph/themes/`).
+    pub fn custom_presets_dir(vault_root: &Path) -> PathBuf {
+        vault_root.join(".gph").join("themes")
+    }
+
+    /// List built-in presets plus any custom presets saved in `<vault>/.gph/themes/`.
+    pub fn list_all_presets(vault_root: &Path) -> Vec<String> {
+        let mut names: Vec<String> = Self::preset_names()
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let dir = Self::custom_presets_dir(vault_root);
+        if let Ok(entries) = fs::read_dir(dir) {
+            let mut custom = Vec::new();
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|s| s.to_ascii_lowercase());
+                if matches!(ext.as_deref(), Some("toml") | Some("json")) {
+                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                        let s = stem.to_string();
+                        if !names.iter().any(|n| n.eq_ignore_ascii_case(&s)) {
+                            custom.push(s);
+                        }
+                    }
+                }
+            }
+            custom.sort();
+            names.extend(custom);
+        }
+        names
+    }
+
+    /// Load a built-in preset by name, or a custom preset from `<vault>/.gph/themes/<name>.toml|json`.
+    pub fn load_preset(vault_root: &Path, name: &str) -> Result<Self> {
+        if let Ok(builtin) = Self::from_preset(name) {
+            return Ok(builtin);
+        }
+        let slug = crate::vault::sanitize_filename(name);
+        let dir = Self::custom_presets_dir(vault_root);
+        let toml_path = dir.join(format!("{slug}.toml"));
+        if toml_path.is_file() {
+            return Self::load_from(&toml_path);
+        }
+        let json_path = dir.join(format!("{slug}.json"));
+        if json_path.is_file() {
+            return Self::load_from(&json_path);
+        }
+        bail!("preset not found: {name}");
+    }
+
+    /// Save this configuration as a reusable named preset under `<vault>/.gph/themes/<slug>.toml`
+    /// and activate it at `<vault>/.gph/theme.toml`.
+    pub fn save_as_preset(&self, vault_root: &Path, preset_name: &str) -> Result<PathBuf> {
+        let trimmed = preset_name.trim();
+        if trimmed.is_empty() {
+            bail!("preset name cannot be empty");
+        }
+        let slug = crate::vault::sanitize_filename(trimmed)
+            .to_ascii_lowercase()
+            .replace(' ', "-");
+        let mut copy = self.clone();
+        copy.name = trimmed.to_string();
+        let preset_path = Self::custom_presets_dir(vault_root).join(format!("{slug}.toml"));
+        copy.save_to(&preset_path)?;
+        copy.save_to(&Self::vault_theme_path(vault_root))?;
+        Ok(preset_path)
+    }
 }
 
 /// Parse a `#RRGGBB` or `RRGGBB` hex color string into `0xRRGGBB`.
@@ -321,5 +397,24 @@ mod tests {
         assert_eq!(parse_hex_color("FFFFFF"), Some(0xffffff));
         assert_eq!(parse_hex_color("#fff"), None);
         assert_eq!(parse_hex_color("not-hex"), None);
+    }
+
+    #[test]
+    fn saves_lists_and_loads_custom_preset() {
+        let dir = tempdir().unwrap();
+        let mut cfg = ThemeConfig::default();
+        cfg.typography.border_radius = 12.0;
+        cfg.dark.accent = "#ff5577".into();
+
+        let saved = cfg.save_as_preset(dir.path(), "My Sunset").unwrap();
+        assert!(saved.is_file());
+
+        let presets = ThemeConfig::list_all_presets(dir.path());
+        assert!(presets.contains(&"my-sunset".to_string()));
+
+        let loaded = ThemeConfig::load_preset(dir.path(), "my-sunset").unwrap();
+        assert_eq!(loaded.name, "My Sunset");
+        assert_eq!(loaded.typography.border_radius, 12.0);
+        assert_eq!(loaded.dark.accent, "#ff5577");
     }
 }
