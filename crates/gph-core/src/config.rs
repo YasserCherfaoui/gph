@@ -18,6 +18,8 @@ pub struct VaultConfig {
     pub templates_dir: String,
     /// Optional template path or stem applied when creating new daily notes.
     pub daily_template: Option<String>,
+    /// Vault-relative directory where pasted/dropped media attachments are saved.
+    pub attachments_dir: String,
     /// Directory names ignored when scanning the vault.
     pub ignored_dirs: Vec<String>,
 }
@@ -29,6 +31,7 @@ impl Default for VaultConfig {
             daily_format: "%Y-%m-%d".to_string(),
             templates_dir: "templates".to_string(),
             daily_template: None,
+            attachments_dir: "attachments".to_string(),
             ignored_dirs: vec![
                 ".git".to_string(),
                 ".gph".to_string(),

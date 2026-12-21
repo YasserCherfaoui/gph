@@ -402,6 +402,54 @@ impl Vault {
         })
     }
 
+    /// Save binary attachment bytes into `attachments_dir`, deduplicating the filename if needed.
+    /// Returns the vault-relative path (e.g. `attachments/screenshot-1.png`).
+    pub fn save_attachment(&self, bytes: &[u8], suggested_name: &str) -> Result<String> {
+        let dir_rel = self.config.attachments_dir.trim_matches('/');
+        let raw_name = Path::new(suggested_name)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("attachment.bin");
+        let stem = Path::new(raw_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(sanitize_filename)
+            .unwrap_or_else(|| "attachment".to_string());
+        let ext = Path::new(raw_name)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+
+        let make_rel = |suffix: Option<usize>| -> String {
+            let fname = match (suffix, ext.is_empty()) {
+                (None, true) => stem.clone(),
+                (None, false) => format!("{stem}.{ext}"),
+                (Some(n), true) => format!("{stem}-{n}"),
+                (Some(n), false) => format!("{stem}-{n}.{ext}"),
+            };
+            if dir_rel.is_empty() {
+                fname
+            } else {
+                format!("{dir_rel}/{fname}")
+            }
+        };
+
+        let mut rel = make_rel(None);
+        let mut n = 1usize;
+        while self.resolve_path(&rel)?.exists() {
+            rel = make_rel(Some(n));
+            n += 1;
+        }
+        let abs = self.resolve_path(&rel)?;
+        if let Some(parent) = abs.parent() {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create {}", parent.display()))?;
+        }
+        fs::write(&abs, bytes)
+            .with_context(|| format!("failed to write attachment {}", abs.display()))?;
+        Ok(rel)
+    }
+
     /// Delete a note inside the vault. Errors if it does not exist.
     pub fn delete_note(&self, rel_path: &str) -> Result<()> {
         let abs = self.resolve_path(rel_path)?;
