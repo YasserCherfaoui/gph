@@ -225,6 +225,51 @@ impl Vault {
         Ok(notes)
     }
 
+    /// Recursively list all `.canvas` JSON Canvas v1.0 files in the vault.
+    pub fn scan_canvases(&self) -> Result<Vec<NoteFile>> {
+        let ignored = &self.config.ignored_dirs;
+        let mut out = Vec::new();
+        let walker = WalkDir::new(&self.root)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|entry| {
+                if entry.depth() == 0 {
+                    return true;
+                }
+                if entry.file_type().is_dir() {
+                    let name = entry.file_name().to_string_lossy();
+                    return !ignored.iter().any(|d| d == name.as_ref());
+                }
+                true
+            });
+        for entry in walker.flatten() {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let is_canvas = entry
+                .path()
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("canvas"));
+            if !is_canvas {
+                continue;
+            }
+            if let Ok(rel) = entry.path().strip_prefix(&self.root) {
+                let meta = entry.metadata().ok();
+                out.push(NoteFile {
+                    path: normalize_rel_path(rel),
+                    size_bytes: meta.as_ref().map_or(0, |m| m.len()),
+                    modified_unix: meta
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map_or(0, |d| d.as_secs() as i64),
+                });
+            }
+        }
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(out)
+    }
+
     /// Read a note's raw UTF-8 contents.
     pub fn read_note(&self, rel_path: &str) -> Result<String> {
         let abs = self.resolve_path(rel_path)?;

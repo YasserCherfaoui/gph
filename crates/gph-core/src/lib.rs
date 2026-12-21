@@ -5,6 +5,7 @@
 //! `gph-gui` (Tauri v2), and `gph-gpui` (GPUI) share a single source of truth.
 
 pub mod bookmarks;
+pub mod canvas;
 pub mod config;
 pub mod embeds;
 pub mod graph;
@@ -17,6 +18,7 @@ pub mod theme;
 pub mod vault;
 
 pub use bookmarks::{Bookmarks, BOOKMARKS_FILE};
+pub use canvas::{render_canvas_svg, CanvasEdge, CanvasFile, CanvasNode};
 pub use config::VaultConfig;
 pub use embeds::{
     classify_embed, parse_embeds, resolve_embed_path, resolve_transclusion, EmbedKind, EmbedRef,
