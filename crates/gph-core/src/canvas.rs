@@ -237,5 +237,8 @@ mod tests {
         assert!(svg.starts_with("<svg"));
         assert!(svg.contains("Hello Canvas"));
         assert!(svg.ends_with("</svg>"));
+        // Verify full round-trip preserves all Obsidian JSON Canvas fields.
+        let reparsed = CanvasFile::from_json(&reencoded).unwrap();
+        assert_eq!(reparsed, canvas);
     }
 }
