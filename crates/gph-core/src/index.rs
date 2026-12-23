@@ -124,6 +124,10 @@ impl Index {
         Ok(idx)
     }
 
+    pub(crate) fn conn_ref(&self) -> &Connection {
+        &self.conn
+    }
+
     fn init_schema(&self) -> Result<()> {
         self.conn.execute_batch(
             r#"

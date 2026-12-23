@@ -175,10 +175,42 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Some(Commands::Export { json, graph }) => {
+        Some(Commands::Query { dsl, json }) => {
             let vault = open_vault(cli.vault.as_deref())?;
             let index = Index::open_and_sync(&vault)?;
-            if graph {
+            let spec = gph_core::parse_query(&dsl);
+            let rows = index.run_query(&spec)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else if rows.is_empty() {
+                println!("No notes matched query.");
+            } else {
+                for r in rows {
+                    if r.tags.is_empty() {
+                        println!("{}  —  {}", r.path, r.title);
+                    } else {
+                        println!("{}  —  {}  [{}]", r.path, r.title, r.tags.join(", "));
+                    }
+                }
+            }
+            Ok(())
+        }
+        Some(Commands::Export {
+            json,
+            graph,
+            html,
+            light,
+        }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            if let Some(note_ref) = html {
+                let Some(note_path) = index.resolve_note_path(&note_ref)? else {
+                    anyhow::bail!("note not found: {note_ref}");
+                };
+                let raw = vault.read_note(&note_path)?;
+                let parsed = gph_core::parse_note(&note_path, &raw);
+                println!("{}", gph_core::export_note_html(&parsed.title, &raw, !light));
+            } else if graph {
                 let snap = index.graph_snapshot(None, 2, true)?;
                 println!("{}", serde_json::to_string_pretty(&snap)?);
             } else {

@@ -78,7 +78,15 @@ pub enum Commands {
         #[command(subcommand)]
         action: TagAction,
     },
-    /// Export vault index metadata
+    /// Query notes with the gph-query DSL (e.g. `FROM #rust SORT modified DESC LIMIT 10`)
+    Query {
+        #[arg(value_name = "DSL")]
+        dsl: String,
+        /// Output matching rows as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Export vault index metadata or render a note to standalone HTML
     Export {
         /// Emit full JSON output
         #[arg(long)]
@@ -86,6 +94,12 @@ pub enum Commands {
         /// Export force-directed graph snapshot (nodes + edges + positions) as JSON
         #[arg(long)]
         graph: bool,
+        /// Export a single note to standalone offline HTML5
+        #[arg(long, value_name = "NOTE")]
+        html: Option<String>,
+        /// Use light theme for HTML export
+        #[arg(long)]
+        light: bool,
     },
     /// Inspect or configure the vault theme (.gph/theme.toml / theme.json)
     Theme {
