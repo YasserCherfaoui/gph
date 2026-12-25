@@ -310,6 +310,59 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        #[cfg(feature = "ai")]
+        Some(Commands::Verify { note, citations }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let mut index = Index::open_and_sync(&vault)?;
+            let resolved = index.resolve_note_path(&note)?.unwrap_or(note);
+            let markdown = vault.read_note(&resolved)?;
+            let ai_cfg = gph_core::ai::AiConfig::load_global();
+            let guard = gph_core::ai::ContextGuard::new(
+                vault.config().ignored_dirs.clone(),
+                ai_cfg.ai_ignore.clone(),
+            );
+            if !guard.is_allowed(&resolved, &markdown) {
+                anyhow::bail!("Note is excluded from AI by privacy rules (ai: false or ai_ignore).");
+            }
+            let (provider, model) =
+                gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::FactCheck)?;
+            let result = gph_core::ai::verify::verify_note(
+                provider.as_ref(),
+                &model,
+                &markdown,
+                None,
+                true,
+            )?;
+            let mut all_sources = Vec::new();
+            for r in &result.reports {
+                println!("[{}] {}", r.verdict.label(), r.claim);
+                println!("  {}", r.explanation);
+                for s in &r.sources {
+                    if !all_sources
+                        .iter()
+                        .any(|x: &gph_core::ai::GroundingSource| x.url == s.url)
+                    {
+                        all_sources.push(s.clone());
+                    }
+                }
+            }
+            if !result.staleness_hints.is_empty() {
+                println!("Staleness hints ({}):", result.staleness_hints.len());
+                for h in &result.staleness_hints {
+                    println!("  ? {h}");
+                }
+            }
+            if citations && !all_sources.is_empty() {
+                let updated = format!(
+                    "{markdown}{}",
+                    gph_core::ai::verify::format_sources_section(&all_sources)
+                );
+                vault.write_note(&resolved, &updated)?;
+                index.refresh_note(&vault, &resolved)?;
+                println!("Appended {} source(s) to {resolved}.", all_sources.len());
+            }
+            Ok(())
+        }
     }
 }
 

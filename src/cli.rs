@@ -119,6 +119,16 @@ pub enum Commands {
         #[arg(long)]
         apply: bool,
     },
+    /// Verify factual claims in a note using Gemini grounding or local vault context (`--features ai`)
+    #[cfg(feature = "ai")]
+    Verify {
+        /// Note path or title
+        #[arg(value_name = "NOTE")]
+        note: String,
+        /// Append grounded `## Sources` section to the note
+        #[arg(long)]
+        citations: bool,
+    },
     /// Generate shell completion scripts
     Completions {
         #[arg(value_enum)]
