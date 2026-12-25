@@ -4,6 +4,8 @@
 //! daily notes, and SQLite FTS5 indexing live here so `gph` (CLI/TUI),
 //! `gph-gui` (Tauri v2), and `gph-gpui` (GPUI) share a single source of truth.
 
+#[cfg(feature = "ai")]
+pub mod ai;
 pub mod bookmarks;
 pub mod canvas;
 pub mod config;
