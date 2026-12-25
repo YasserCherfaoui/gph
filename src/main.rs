@@ -363,6 +363,20 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        #[cfg(feature = "ai")]
+        Some(Commands::Mermaid { idea, dialect }) => {
+            let ai_cfg = gph_core::ai::AiConfig::load_global();
+            let (provider, model) =
+                gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Mermaid)?;
+            let target = match dialect.to_ascii_lowercase().as_str() {
+                "flowchart" | "gpui" => gph_core::ai::mermaid::MermaidDialect::FlowchartOnly,
+                _ => gph_core::ai::mermaid::MermaidDialect::Full,
+            };
+            let code =
+                gph_core::ai::mermaid::generate_mermaid(provider.as_ref(), &model, &idea, target)?;
+            println!("{}", gph_core::ai::mermaid::wrap_mermaid_fence(&code));
+            Ok(())
+        }
     }
 }
 

@@ -7,6 +7,7 @@
 pub mod cache;
 pub mod gemini;
 pub mod guard;
+pub mod mermaid;
 pub mod ollama;
 pub mod verify;
 pub mod writing;

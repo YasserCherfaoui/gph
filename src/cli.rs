@@ -129,6 +129,16 @@ pub enum Commands {
         #[arg(long)]
         citations: bool,
     },
+    /// Generate a fenced Mermaid diagram from a plain-language idea (`--features ai`)
+    #[cfg(feature = "ai")]
+    Mermaid {
+        /// Natural-language diagram description
+        #[arg(value_name = "IDEA")]
+        idea: String,
+        /// Target dialect: `flowchart` or `full`
+        #[arg(long, default_value = "full")]
+        dialect: String,
+    },
     /// Generate shell completion scripts
     Completions {
         #[arg(value_enum)]
