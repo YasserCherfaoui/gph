@@ -139,6 +139,30 @@ pub enum Commands {
         #[arg(long, default_value = "full")]
         dialect: String,
     },
+    /// Ask a question grounded in your vault via FTS5 RAG (`--features ai`)
+    #[cfg(feature = "ai")]
+    Ask {
+        /// Question to ask your vault
+        #[arg(value_name = "QUERY")]
+        query: String,
+        /// Max source notes to retrieve
+        #[arg(long, default_value_t = 5)]
+        limit: usize,
+    },
+    /// Suggest missing [[wiki-links]] and existing #tags for a note (`--features ai`)
+    #[cfg(feature = "ai")]
+    LinksSuggest {
+        /// Note path or title
+        #[arg(value_name = "NOTE")]
+        note: String,
+    },
+    /// Generate a periodic digest from recent daily notes (`--features ai`)
+    #[cfg(feature = "ai")]
+    Digest {
+        /// Number of recent daily notes to include
+        #[arg(long, default_value_t = 7)]
+        days: usize,
+    },
     /// Generate shell completion scripts
     Completions {
         #[arg(value_enum)]

@@ -377,6 +377,76 @@ fn main() -> Result<()> {
             println!("{}", gph_core::ai::mermaid::wrap_mermaid_fence(&code));
             Ok(())
         }
+        #[cfg(feature = "ai")]
+        Some(Commands::Ask { query, limit }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            let ai_cfg = gph_core::ai::AiConfig::load_global();
+            let guard = gph_core::ai::ContextGuard::new(
+                vault.config().ignored_dirs.clone(),
+                ai_cfg.ai_ignore.clone(),
+            );
+            let (provider, model) =
+                gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Chat)?;
+            let res = gph_core::ai::rag::ask_vault(
+                provider.as_ref(),
+                &model,
+                &index,
+                &vault,
+                &guard,
+                &query,
+                limit,
+            )?;
+            println!("{}", res.answer);
+            if !res.sources.is_empty() {
+                println!("\nSources:");
+                for s in res.sources {
+                    println!("  - [[{}]] ({})", s.note_path, s.title);
+                }
+            }
+            Ok(())
+        }
+        #[cfg(feature = "ai")]
+        Some(Commands::LinksSuggest { note }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let index = Index::open_and_sync(&vault)?;
+            let resolved = index.resolve_note_path(&note)?.unwrap_or(note);
+            let markdown = vault.read_note(&resolved)?;
+            let ai_cfg = gph_core::ai::AiConfig::load_global();
+            let guard = gph_core::ai::ContextGuard::new(
+                vault.config().ignored_dirs.clone(),
+                ai_cfg.ai_ignore.clone(),
+            );
+            if !guard.is_allowed(&resolved, &markdown) {
+                anyhow::bail!("Note is excluded from AI by privacy rules (ai: false or ai_ignore).");
+            }
+            let (provider, model) =
+                gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Tag)?;
+            let suggestions = gph_core::ai::rag::suggest_links_and_tags(
+                provider.as_ref(),
+                &model,
+                &resolved,
+                &markdown,
+                &index,
+            )?;
+            println!("{suggestions}");
+            Ok(())
+        }
+        #[cfg(feature = "ai")]
+        Some(Commands::Digest { days }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let ai_cfg = gph_core::ai::AiConfig::load_global();
+            let guard = gph_core::ai::ContextGuard::new(
+                vault.config().ignored_dirs.clone(),
+                ai_cfg.ai_ignore.clone(),
+            );
+            let (provider, model) =
+                gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Summarize)?;
+            let digest =
+                gph_core::ai::synthesis::build_digest(provider.as_ref(), &model, &vault, &guard, days)?;
+            println!("{digest}");
+            Ok(())
+        }
     }
 }
 

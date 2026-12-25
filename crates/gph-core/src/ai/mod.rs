@@ -5,10 +5,13 @@
 //! privacy filtering (`ContextGuard`), and a local SQLite response cache (`AiCache`).
 
 pub mod cache;
+pub mod embeddings;
 pub mod gemini;
 pub mod guard;
 pub mod mermaid;
 pub mod ollama;
+pub mod rag;
+pub mod synthesis;
 pub mod verify;
 pub mod writing;
 
