@@ -8,6 +8,7 @@ pub mod cache;
 pub mod gemini;
 pub mod guard;
 pub mod ollama;
+pub mod writing;
 
 use std::collections::BTreeMap;
 use std::fs;

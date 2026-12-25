@@ -13,6 +13,10 @@ license = "MIT"
 name = "gph"
 path = "src/main.rs"
 
+[features]
+default = []
+ai = ["gph-core/ai"]
+
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }

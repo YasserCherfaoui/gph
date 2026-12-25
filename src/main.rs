@@ -262,6 +262,54 @@ fn main() -> Result<()> {
             cli::print_completions(shell);
             Ok(())
         }
+        #[cfg(feature = "ai")]
+        Some(Commands::Proofread {
+            note,
+            diff: _,
+            apply,
+        }) => {
+            let vault = open_vault(cli.vault.as_deref())?;
+            let mut index = Index::open_and_sync(&vault)?;
+            let resolved = index.resolve_note_path(&note)?.unwrap_or(note);
+            let markdown = vault.read_note(&resolved)?;
+            let ai_cfg = gph_core::ai::AiConfig::load_global();
+            let guard = gph_core::ai::ContextGuard::new(
+                vault.config().ignored_dirs.clone(),
+                ai_cfg.ai_ignore.clone(),
+            );
+            if !guard.is_allowed(&resolved, &markdown) {
+                anyhow::bail!("Note is excluded from AI by privacy rules (ai: false or ai_ignore).");
+            }
+            let (provider, model) =
+                gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Proofread)?;
+            let style = gph_core::ai::writing::load_style_guide(vault.root());
+            let result = gph_core::ai::writing::proofread_text(
+                provider.as_ref(),
+                &model,
+                &markdown,
+                style.as_deref(),
+            )?;
+            if result.edits.is_empty() {
+                println!("No edits suggested for {resolved}.");
+                return Ok(());
+            }
+            if apply {
+                let mut updated = markdown;
+                for e in &result.edits {
+                    updated = gph_core::ai::writing::apply_edit(&updated, e);
+                }
+                vault.write_note(&resolved, &updated)?;
+                index.refresh_note(&vault, &resolved)?;
+                println!("Applied {} edit(s) to {resolved}.", result.edits.len());
+            } else {
+                for (i, e) in result.edits.iter().enumerate() {
+                    println!("#{}: {}", i + 1, e.reason);
+                    println!("  - {}", e.original);
+                    println!("  + {}", e.replacement);
+                }
+            }
+            Ok(())
+        }
     }
 }
 

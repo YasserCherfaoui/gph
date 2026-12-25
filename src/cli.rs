@@ -106,6 +106,19 @@ pub enum Commands {
         #[command(subcommand)]
         action: ThemeAction,
     },
+    /// Proofread a note using the configured AI provider (requires `--features ai`)
+    #[cfg(feature = "ai")]
+    Proofread {
+        /// Note path or title
+        #[arg(value_name = "NOTE")]
+        note: String,
+        /// Show structured diff suggestions (default)
+        #[arg(long)]
+        diff: bool,
+        /// Apply all suggested edits directly to the note
+        #[arg(long)]
+        apply: bool,
+    },
     /// Generate shell completion scripts
     Completions {
         #[arg(value_enum)]
